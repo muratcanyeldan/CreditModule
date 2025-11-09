@@ -1,0 +1,67 @@
+services:
+  postgres:
+    container_name: credit-postgres
+    image: postgres:18.0
+    environment:
+      POSTGRES_DB: credit
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      PGDATA: /data/postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - credit_postgres_data:/data/postgres
+      - ./init-schema.sql:/docker-entrypoint-initdb.d/init-schema.sql:ro
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d credit" ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks:
+      - credit_network
+
+  redis:
+    container_name: credit-redis
+    image: redis:8.2.3-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - credit_redis_data:/data
+    restart: unless-stopped
+    networks:
+      - credit_network
+
+  credit-module:
+    container_name: credit-module
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      SERVER_PORT: 9040
+      DB_URL: postgres
+      DB_PORT: 5432
+      DB_NAME: credit
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      SERVICE_SCHEMA: credit
+    ports:
+      - "9040:9040"
+    networks:
+      - credit_network
+    restart: unless-stopped
+
+networks:
+  credit_network:
+    driver: bridge
+
+volumes:
+  credit_postgres_data:
+  credit_redis_data:
